@@ -4,7 +4,6 @@ go 1.22.12
 
 require (
 	gitee.com/opengauss/openGauss-connector-go-pq v1.0.7
-	github.com/bwmarrin/snowflake v0.3.0
 	github.com/civet148/decimal v0.1.0
 	github.com/civet148/gotools v1.4.1
 	github.com/civet148/log v1.7.2

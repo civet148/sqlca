@@ -11,10 +11,10 @@ import (
 	"time"
 
 	_ "gitee.com/opengauss/openGauss-connector-go-pq" //open gauss golang driver of gitee.com
-	"github.com/bwmarrin/snowflake"
 	"github.com/civet148/log"
 	"github.com/civet148/redigo"
 	types2 "github.com/civet148/sqlca/v3/internal/types"
+	"github.com/sony/sonyflake"
 	"gorm.io/gorm/logger"
 	//_ "github.com/denisenkom/go-mssqldb" //mssql golang driver
 	"github.com/gansidui/geohash"
@@ -34,7 +34,18 @@ var (
 	ErrRecordNotFound = errors.New("record not found")
 )
 
-type ID = snowflake.ID
+type ID uint64
+
+func (id ID) String() string {
+	return fmt.Sprintf("%d", id)
+}
+func (id ID) Int64() int64 {
+	return int64(id)
+}
+func (id ID) Uint64() uint64 {
+	return uint64(id)
+}
+
 type Id = ID
 
 type SnowFlake struct {
@@ -99,11 +110,11 @@ type Engine struct {
 	nearby           *nearby                // nearby
 	joins            []*Join                // inner/left/right/full-outer join(s)
 	verbose          bool                   // more verbose
-	idgen            *snowflake.Node        // snowflake id generator
 	hookMethods      *hookMethods           // hook methods
 	insertIgnore     bool                   // insert ignore when conflict
 	optfns           []Option               // option functions
 	redisClient      *redigo.Redigo         // redis-go client
+	idgen            *sonyflake.Sonyflake   // sonyflake id generator
 }
 
 func init() {
@@ -229,16 +240,17 @@ func (e *Engine) open(strUrl string, opts ...Option) (*Engine, error) {
 	}
 	e.setDB(db)
 
-	if dialOptions.SnowFlake != nil {
-		e.idgen, err = snowflake.NewNode(dialOptions.SnowFlake.NodeId)
-		if err != nil {
-			return nil, log.Errorf("new snowflake id generator error [%s]", err.Error())
-		}
-	}
+	e.idgen = e.newSonyflake()
 	e.strDSN = strUrl
 	e.options = dialOptions
 	e.optfns = opts
 	return e, nil
+}
+
+func (e *Engine) newSonyflake() *sonyflake.Sonyflake {
+	var st sonyflake.Settings
+	st.MachineID = machineID
+	return sonyflake.NewSonyflake(st)
 }
 
 // Use switch database (returns a new instance)
@@ -1258,10 +1270,12 @@ func (e *Engine) JsonLessEqual(strColumn, strPath string, value any) *Engine {
 }
 
 func (e *Engine) NewID() ID {
-	if e.idgen == nil {
-		log.Panic("snowflake node id not set, please set it by Options when using NewEngine method")
+	id, err := e.idgen.NextID()
+	if err != nil {
+		log.Errorf("id gen error: %s", err.Error())
+		return 0
 	}
-	return e.idgen.Generate()
+	return ID(id)
 }
 
 func (e *Engine) ForUpdate() *Engine {

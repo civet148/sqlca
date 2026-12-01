@@ -29,7 +29,6 @@ type dialOption struct {
 	Max           int          //max active connections
 	Idle          int          //max idle connections
 	SSH           *SSH         //ssh tunnel server config
-	SnowFlake     *SnowFlake   //snowflake id config
 	DisableOffset bool         //disable page offset for LIMIT (default page no is 1, if true then page no start from 0)
 	DefaultLimit  int32        //limit default (0 means no limit)
 	RedisConfig   *RedisConfig //redis config
@@ -84,12 +83,6 @@ func WithDefaultLimit(limit int32) Option {
 func WithSSH(ssh *SSH) Option {
 	return func(opt *dialOption) {
 		opt.SSH = ssh
-	}
-}
-
-func WithSnowFlake(snowflake *SnowFlake) Option {
-	return func(opt *dialOption) {
-		opt.SnowFlake = snowflake
 	}
 }
 

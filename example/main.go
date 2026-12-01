@@ -27,9 +27,6 @@ func init() {
 		sqlca.WithRedisConfig(&sqlca.RedisConfig{ //redis distribution lock config
 			Address: "127.0.0.1:6379",
 		}),
-		sqlca.WithSnowFlake(&sqlca.SnowFlake{ // snowflake algorithm config
-			NodeId: 1,
-		}),
 		sqlca.WithAutoMigrate(),
 	}
 	db, err = sqlca.NewEngine("mysql://root:123456@127.0.0.1:3306/test?charset=utf8mb4", opts...)
@@ -120,6 +117,7 @@ func main() {
 
 	// 测试批量保存数据（不同对象类型）
 	requireNoError(TestSaveModels(db))
+
 	log.Infof("所有测试验证通过！")
 }
 
@@ -1009,7 +1007,7 @@ func TestSaveModels(db *sqlca.Engine) (err error) {
 	// 2. 插入用户数据
 	users := []*models.User{
 		{
-			Id: 100,
+			Id: db.NewID().Uint64(),
 			BaseModel: models.BaseModel{
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),
@@ -1018,7 +1016,7 @@ func TestSaveModels(db *sqlca.Engine) (err error) {
 			Email:    "test1@hotmail.com",
 		},
 		{
-			Id: 200,
+			Id: db.NewID().Uint64(),
 			BaseModel: models.BaseModel{
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),
@@ -1027,7 +1025,7 @@ func TestSaveModels(db *sqlca.Engine) (err error) {
 			Email:    "test2@126.com",
 		},
 		{
-			Id: 300,
+			Id: db.NewID().Uint64(),
 			BaseModel: models.BaseModel{
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),

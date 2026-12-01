@@ -168,13 +168,6 @@ func (e *Engine) clone(models ...any) *Engine {
 	return engine
 }
 
-func (e *Engine) genSnowflakeId() ID {
-	if e.idgen == nil {
-		return 0
-	}
-	return e.idgen.Generate()
-}
-
 func (e *Engine) newTx() (txEngine *Engine, err error) {
 	txEngine = e.clone()
 	db := e.getDB()

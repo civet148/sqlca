@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
+	"os"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -342,4 +344,21 @@ func (k *KindBaseSlice[T]) Scan(v any) error {
 }
 func (c KindBaseSlice[T]) Value() (driver.Value, error) {
 	return JsonValue(c)
+}
+
+// machineID 用主机名(k8s pod 名)哈希截断16位作为实例标识。
+// 默认实现取 pod IP 低16位, 集群 pod CIDR 跨 /16 或 hostNetwork 共享节点IP时,
+// 不同实例会得到相同 machineID, 同一 10ms tick 内序列号相同即生成重复ID。
+func machineID() (uint16, error) {
+	host, err := os.Hostname()
+	if err != nil || host == "" {
+		return 0, nil
+	}
+	return hashMachineID(host), nil
+}
+
+func hashMachineID(host string) uint16 {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(host))
+	return uint16(h.Sum32())
 }

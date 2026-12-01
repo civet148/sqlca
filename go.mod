@@ -9,13 +9,13 @@ require (
 	github.com/civet148/gotools v1.4.1
 	github.com/civet148/log v1.7.2
 	github.com/civet148/redigo v0.1.0
-	github.com/denisenkom/go-mssqldb v0.0.0-20200206145737-bbfc9a55622e
 	github.com/elliotchance/sshtunnel v1.2.0
 	github.com/gansidui/geohash v0.0.0-20141019080235-ebe5ba447f34
 	github.com/go-sql-driver/mysql v1.8.1
 	github.com/jmoiron/sqlx v1.3.5
 	github.com/lib/pq v1.2.0
 	github.com/mattn/go-sqlite3 v1.14.22
+	github.com/sony/sonyflake v1.3.0
 	golang.org/x/crypto v0.31.0
 	gorm.io/driver/mysql v1.6.0
 	gorm.io/driver/postgres v1.6.0

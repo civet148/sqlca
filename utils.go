@@ -346,6 +346,14 @@ func (c KindBaseSlice[T]) Value() (driver.Value, error) {
 	return JsonValue(c)
 }
 
+func getMachineIdFunc() func() (uint16, error) {
+	id, err := machineID()
+	if id == 0 || err != nil {
+		return nil
+	}
+	return machineID
+}
+
 // machineID 用主机名(k8s pod 名)哈希截断16位作为实例标识。
 // 默认实现取 pod IP 低16位, 集群 pod CIDR 跨 /16 或 hostNetwork 共享节点IP时,
 // 不同实例会得到相同 machineID, 同一 10ms tick 内序列号相同即生成重复ID。

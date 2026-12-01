@@ -249,7 +249,7 @@ func (e *Engine) open(strUrl string, opts ...Option) (*Engine, error) {
 
 func (e *Engine) newSonyflake() *sonyflake.Sonyflake {
 	var st sonyflake.Settings
-	st.MachineID = machineID
+	st.MachineID = getMachineIdFunc()
 	return sonyflake.NewSonyflake(st)
 }
 

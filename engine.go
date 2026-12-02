@@ -1434,9 +1434,14 @@ func (e *Engine) ShiftLRV(strTableName string, options ...ShiftOption) (err erro
 }
 
 func (e *Engine) Save(ctx context.Context, models ...any) (err error) {
+	var dos []any
+	for _, model := range models {
+		dos = append(dos, Unwind(model)...)
+	}
+
 	return e.TxFuncContext(ctx, func(ctx context.Context, tx *Engine) error {
-		for _, model := range models {
-			if _, err = tx.Model(ctx, model).Upsert(); err != nil {
+		for _, do := range dos {
+			if _, err = tx.Model(ctx, do).Upsert(); err != nil {
 				return err
 			}
 		}

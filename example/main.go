@@ -1047,7 +1047,7 @@ func TestSaveModels(db *sqlca.Engine) (err error) {
 	for _, user := range users {
 		dos = append(dos, user)
 	}
-	if err = db.Save(context.Background(), dos...); err != nil {
+	if err = db.Save(context.Background(), dos); err != nil {
 		return log.Errorf("Save方法数据保存错误：%s", err)
 	}
 	log.Infof("批量不同对象类型数据保存成功")

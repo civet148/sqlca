@@ -658,6 +658,9 @@ func TestQueryByPage(db *sqlca.Engine) (err error) {
 		return log.Errorf("数据查询错误：%s", err)
 	}
 	log.Infof("查询结果条数: %d 数据库总数：%v", count, total)
+	for _, d := range dos {
+		log.Infof("库存记录 ID: %d, Name: %s, Serial No: %s, Quantity: %f", d.Id, d.Name, d.SerialNo, d.Quantity)
+	}
 	return nil
 }
 

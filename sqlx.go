@@ -218,6 +218,9 @@ func (e *Engine) execQueryEx(strCountSql string) (rowsAffected, total int64, err
 	if err != nil {
 		return 0, 0, err
 	}
+	if rowsAffected == 0 {
+		return 0, 0, nil
+	}
 	var rowsCount *sql.Rows
 	if rowsCount, err = e.query(strCountSql); err != nil {
 		return 0, 0, log.Errorf("caller [%v] query [%s] error: %v", e.getCaller(3), strCountSql, err.Error())

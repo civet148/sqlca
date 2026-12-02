@@ -113,7 +113,7 @@ type Engine struct {
 	hookMethods      *hookMethods           // hook methods
 	insertIgnore     bool                   // insert ignore when conflict
 	optfns           []Option               // option functions
-	redisClient      *redigo.Redigo         // redis-go client
+	redisClient      *redigo.Client         // redis-go client
 	idgen            *sonyflake.Sonyflake   // sonyflake id generator
 }
 
@@ -207,6 +207,7 @@ func (e *Engine) open(strUrl string, opts ...Option) (*Engine, error) {
 			redigo.WithMaxConnLifetime(rc.MaxConnLifetime),
 			redigo.WithSkipVerify(rc.SkipVerify),
 			redigo.WithUseTLS(rc.UseTLS),
+			redigo.WithSentinel(rc.SentinelConfig),
 		}
 		if rc.ConnTimeout != nil {
 			redisOpts = append(redisOpts, redigo.WithConnTimeout(*rc.ConnTimeout))
@@ -215,7 +216,7 @@ func (e *Engine) open(strUrl string, opts ...Option) (*Engine, error) {
 			redisOpts = append(redisOpts, redigo.WithTLSConfig(rc.TlsConfig))
 		}
 		if e.redisClient == nil {
-			e.redisClient = redigo.NewRedigo(redisOpts...)
+			e.redisClient = redigo.NewClient(redisOpts...)
 		}
 	}
 	if db, err = sqlx.Open(param.DriverName, param.DSN); err != nil {
@@ -1389,7 +1390,7 @@ func (e *Engine) Preload(query string, args ...any) *Engine {
 	return e.addPreload(query, args...)
 }
 
-func (e *Engine) GetRedisClient() *redigo.Redigo {
+func (e *Engine) GetRedisClient() *redigo.Client {
 	return e.redisClient
 }
 

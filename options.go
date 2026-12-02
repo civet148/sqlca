@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/civet148/log"
+	"github.com/civet148/redigo"
 )
 
 type RedisConfig struct {
@@ -22,6 +23,11 @@ type RedisConfig struct {
 	UseTLS          bool
 	SkipVerify      bool
 	TlsConfig       *tls.Config
+	SentinelConfig  *redigo.SentinelConfig
+}
+type SentinelConfig struct {
+	MasterName       string // 哨兵模式必填
+	SentinelPassword string // 哨兵认证密码
 }
 
 type dialOption struct {

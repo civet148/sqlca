@@ -25,7 +25,12 @@ func init() {
 		//	Host:     "192.168.0.19:22",
 		//}),
 		sqlca.WithRedisConfig(&sqlca.RedisConfig{ //redis distribution lock config
-			Address: "127.0.0.1:6379",
+			Address:  "127.0.0.1:6379",
+			Password: "123456",
+			//SentinelConfig: &redigo.SentinelConfig{
+			//	MasterName:       "redis-master",
+			//	SentinelPassword: "",
+			//},
 		}),
 		sqlca.WithAutoMigrate(),
 	}
@@ -109,16 +114,16 @@ func main() {
 	requireNoError(TestUpsertPoint(db))
 	requireNoError(TestUpdatePointByExpress(db))
 
-	// 测试分布式锁
-	// requireNoError(TestDistributionLock(db))
-
 	// 测试通过sqlca.Engine对象获取Where条件
 	requireNoError(TestConditionFromSqlcaEngine(db))
 
 	// 测试批量保存数据（不同对象类型）
 	requireNoError(TestSaveModels(db))
 
-	log.Infof("所有测试验证通过！")
+	log.Infof("所有数据库测试验证通过！")
+
+	// 测试分布式锁
+	requireNoError(TestDistributionLock(db))
 }
 
 func requireNoError(err error) {
@@ -960,7 +965,7 @@ func TestDistributionLock(db *sqlca.Engine) (err error) {
 	defer unlock()
 
 	var upmap = map[string]any{
-		"location": sqlca.NewExpr("POINT(?, ?)", 116.2, 22.1),
+		"location": sqlca.NewExpr("POINT(?, ?)", 116.2, 22.0),
 	}
 	rows, err := db.Model(upmap).Table("inventory_data").Id(1).Update()
 	if err != nil {

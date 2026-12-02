@@ -7,7 +7,7 @@ require (
 	github.com/civet148/decimal v0.1.0
 	github.com/civet148/gotools v1.4.1
 	github.com/civet148/log v1.7.2
-	github.com/civet148/redigo v0.1.0
+	github.com/civet148/redigo v1.2.2
 	github.com/elliotchance/sshtunnel v1.2.0
 	github.com/gansidui/geohash v0.0.0-20141019080235-ebe5ba447f34
 	github.com/go-sql-driver/mysql v1.8.1
@@ -25,6 +25,7 @@ require (
 
 require (
 	filippo.io/edwards25519 v1.1.0 // indirect
+	github.com/FZambia/sentinel/v2 v2.0.1 // indirect
 	github.com/fatih/color v1.12.0 // indirect
 	github.com/golang-sql/civil v0.0.0-20220223132316-b832511892a9 // indirect
 	github.com/golang-sql/sqlexp v0.1.0 // indirect
@@ -39,6 +40,7 @@ require (
 	github.com/mattn/go-colorable v0.1.8 // indirect
 	github.com/mattn/go-isatty v0.0.12 // indirect
 	github.com/microsoft/go-mssqldb v1.8.2 // indirect
+	github.com/mna/redisc v1.4.0 // indirect
 	github.com/shopspring/decimal v1.4.0 // indirect
 	github.com/tjfoc/gmsm v1.4.1 // indirect
 	golang.org/x/sync v0.10.0 // indirect

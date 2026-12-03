@@ -44,6 +44,8 @@ github.com/civet148/gotools v1.4.1 h1:9E2rVOUIebQvdG/75iEc1/nqWxqmrUTSWepl0dbaGH
 github.com/civet148/gotools v1.4.1/go.mod h1:SfbUhBkKsnCIZ+1Ac94sQ2yTCbwkRKgVjDgGxrwPYmw=
 github.com/civet148/log v1.7.2 h1:VNQMbFJn6s+DtYCD+oBuZAufrbgtJlUcIdqCmjDiP5A=
 github.com/civet148/log v1.7.2/go.mod h1:1+dISnXR1i3HoAVd3IAzhs0TduJ7QOC50ZHEfzXGH7o=
+github.com/civet148/log/v2 v2.1.0 h1:nY7ku7Garnsi9yJHyKPG/2q1R2rNL+c4qZ1imRVKx78=
+github.com/civet148/log/v2 v2.1.0/go.mod h1:OOM2JNnSD/S9/Sw8d5CygKO4Kx71q4M+8x0u8K/0BDE=
 github.com/civet148/redigo v1.2.4 h1:s7j3NWvLmwMIfoOaB/OOnec08EM2oJTVhZ4agNenogc=
 github.com/civet148/redigo v1.2.4/go.mod h1:e2ITmwYT4X8QAq/+EF+Op4Tw29ey9B2MZgtDPSpStng=
 github.com/client9/misspell v0.3.4/go.mod h1:qj6jICC3Q7zFZvVWo7KLAzC3yx5G7kyvSDkc90ppPyw=

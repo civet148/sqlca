@@ -1,7 +1,6 @@
 package models
 
 import (
-	"github.com/civet148/log"
 	"github.com/civet148/sqlca/v3"
 )
 
@@ -58,7 +57,6 @@ func (do *User) SetState(v int8) { do.State = v }
 func (do *User) SetEmail(v string) { do.Email = v }
 
 func (do *User) AfterQueryData(db *sqlca.Engine, ok bool) error {
-	log.Infof("query ok [%v]", ok)
 	do.isExist = true
 	return nil
 }

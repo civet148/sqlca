@@ -11,12 +11,12 @@ import (
 	"time"
 
 	_ "gitee.com/opengauss/openGauss-connector-go-pq" //open gauss golang driver of gitee.com
-	"github.com/civet148/log"
 	"github.com/civet148/redigo"
 	types2 "github.com/civet148/sqlca/v3/internal/types"
 	"github.com/sony/sonyflake"
 	"gorm.io/gorm/logger"
 	//_ "github.com/denisenkom/go-mssqldb" //mssql golang driver
+	"github.com/civet148/log/v2"
 	"github.com/gansidui/geohash"
 	_ "github.com/go-sql-driver/mysql" //mysql golang driver
 	"github.com/jmoiron/sqlx"          //sqlx package
@@ -189,7 +189,7 @@ func (e *Engine) open(strUrl string, opts ...Option) (*Engine, error) {
 	var db *sqlx.DB
 	dialOptions := parseDialOption(opts...)
 	if dialOptions.Debug {
-		log.SetLevel(log.LEVEL_DEBUG)
+		log.SetLevel(log.LevelDebug)
 	}
 	if dialOptions.SSH != nil { //SSH tunnel enable
 		param = dialOptions.SSH.openSSHTunnel(param)
@@ -278,7 +278,7 @@ func (e *Engine) Attach(strDatabaseName string, db *sqlx.DB) *Engine {
 
 // SetLogFile set log file
 func (e *Engine) SetLogFile(strPath string) {
-	log.Open(strPath)
+	log.SetFileName(strPath)
 }
 
 // Debug log debug mode on or off
@@ -686,7 +686,7 @@ func (e *Engine) Update() (rowsAffected int64, err error) {
 	}
 	rowsAffected, err = r.RowsAffected()
 	if err != nil {
-		return 0, log.Errorf(err)
+		return 0, log.Errorf(err.Error())
 	}
 	e.printVerbose("caller [%v] rows [%v] SQL [%s]", e.getCaller(2), rowsAffected, strSql)
 	if err = e.execAfterUpdateHooks(); err != nil {
@@ -1083,7 +1083,7 @@ func (e *Engine) GeoHash(lng, lat float64, precision int) (strGeoHash string, st
 
 func (e *Engine) JsonMarshal(v any) (strJson string) {
 	if data, err := json.Marshal(v); err != nil {
-		log.Error(err.Error())
+		log.Errorf(err.Error())
 	} else {
 		strJson = string(data)
 	}

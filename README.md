@@ -298,7 +298,7 @@ func (do *InventoryData) SetProductExtra(v ProductExtraData) { do.ProductExtra =
 package main
 
 import (
-    "github.com/civet148/log"
+    "github.com/civet148/log/v2"
     "github.com/civet148/sqlca/v3"
 )
 

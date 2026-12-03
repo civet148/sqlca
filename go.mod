@@ -6,7 +6,7 @@ require (
 	gitee.com/opengauss/openGauss-connector-go-pq v1.0.7
 	github.com/civet148/decimal v0.1.0
 	github.com/civet148/gotools v1.4.1
-	github.com/civet148/log v1.7.2
+	github.com/civet148/log/v2 v2.1.0
 	github.com/civet148/redigo v1.2.4
 	github.com/elliotchance/sshtunnel v1.2.0
 	github.com/gansidui/geohash v0.0.0-20141019080235-ebe5ba447f34
@@ -26,6 +26,7 @@ require (
 require (
 	filippo.io/edwards25519 v1.1.0 // indirect
 	github.com/FZambia/sentinel/v2 v2.0.1 // indirect
+	github.com/civet148/log v1.7.2 // indirect
 	github.com/fatih/color v1.12.0 // indirect
 	github.com/golang-sql/civil v0.0.0-20220223132316-b832511892a9 // indirect
 	github.com/golang-sql/sqlexp v0.1.0 // indirect

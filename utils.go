@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/civet148/log"
+	"github.com/civet148/log/v2"
 	types2 "github.com/civet148/sqlca/v3/internal/types"
 	"github.com/jmoiron/sqlx"
 )

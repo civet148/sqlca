@@ -4,7 +4,7 @@ import (
 	"crypto/tls"
 	"time"
 
-	"github.com/civet148/log"
+	"github.com/civet148/log/v2"
 	"github.com/civet148/redigo"
 )
 

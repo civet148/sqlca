@@ -8,7 +8,7 @@ import (
 
 	"github.com/civet148/gotools/wss"
 	_ "github.com/civet148/gotools/wss/tcpsock" //required (register socket instance)
-	"github.com/civet148/log"
+	"github.com/civet148/log/v2"
 	"github.com/civet148/sqlca/v3/internal/types"
 	"github.com/elliotchance/sshtunnel"
 	"golang.org/x/crypto/ssh"

@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/civet148/log"
+	"github.com/civet148/log/v2"
 )
 
 // assert bool and string/struct/slice/map nil, call panic

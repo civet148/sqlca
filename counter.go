@@ -3,8 +3,9 @@ package sqlca
 import (
 	"bytes"
 	"fmt"
-	"github.com/civet148/log"
 	"time"
+
+	"github.com/civet148/log/v2"
 )
 
 const (

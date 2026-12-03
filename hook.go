@@ -3,7 +3,7 @@ package sqlca
 import (
 	"reflect"
 
-	"github.com/civet148/log"
+	"github.com/civet148/log/v2"
 )
 
 type BeforeQueryInterface interface {

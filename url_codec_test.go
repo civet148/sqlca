@@ -1,8 +1,9 @@
 package sqlca
 
 import (
-	"github.com/civet148/log"
 	"testing"
+
+	"github.com/civet148/log/v2"
 )
 
 func TestMySqlRawDSN(t *testing.T) {

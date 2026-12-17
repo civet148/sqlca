@@ -267,7 +267,7 @@ func (e *Engine) loadMany2ManyAssociation(mainModelValue reflect.Value, fieldVal
 	var assocIDs []interface{}
 	junctionQuery := fmt.Sprintf("SELECT %s FROM %s WHERE %s = ?", junctionPK2, junctionTable, junctionPK1)
 	e.printQuery(junctionQuery, mainPKValue)
-	rows, err := e.db.Query(junctionQuery, mainPKValue)
+	rows, err := e.getQueryDB().Query(junctionQuery, mainPKValue)
 	if err != nil {
 		return fmt.Errorf("failed to query junction table: %v", err)
 	}
@@ -425,7 +425,7 @@ func (e *Engine) loadMany2ManyAssociation(mainModelValue reflect.Value, fieldVal
 
 	// 查询关联数据
 	e.printQuery(finalQuery, queryArgs...)
-	rows, err = e.db.Query(finalQuery, queryArgs...)
+	rows, err = e.getQueryDB().Query(finalQuery, queryArgs...)
 	if err != nil {
 		e.model = originalModel
 		return fmt.Errorf("failed to query associated data: %v", err)
@@ -532,7 +532,7 @@ func (e *Engine) loadForeignKeyAssociation(mainModelValue reflect.Value, fieldVa
 
 	// 查询关联数据
 	e.printQuery(query, fkValue)
-	rows, err := e.db.Query(query, fkValue)
+	rows, err := e.getQueryDB().Query(query, fkValue)
 	if err != nil {
 		e.model = originalModel
 		return fmt.Errorf("failed to query foreign key association: %v", err)
@@ -650,7 +650,7 @@ func (e *Engine) loadReferenceAssociation(mainModelValue reflect.Value, fieldVal
 
 	// 查询关联数据
 	e.printQuery(query, refValue)
-	rows, err := e.db.Query(query, refValue)
+	rows, err := e.getQueryDB().Query(query, refValue)
 	if err != nil {
 		e.model = originalModel
 		return fmt.Errorf("failed to query reference association: %v", err)
@@ -812,7 +812,7 @@ func (e *Engine) loadForeignKeyAssociationBatch(elements []reflect.Value, pkValu
 	originalModel := e.model
 	e.model = resultSlice.Addr().Interface()
 	e.printQuery(query, queryArgs...)
-	rows, err := e.db.Query(query, queryArgs...)
+	rows, err := e.getQueryDB().Query(query, queryArgs...)
 	if err != nil {
 		e.model = originalModel
 		return fmt.Errorf("failed to batch query foreign key association: %v", err)
@@ -913,7 +913,7 @@ func (e *Engine) loadMany2ManyAssociationBatch(elements []reflect.Value, pkValue
 		junctionQuery = fmt.Sprintf("SELECT %s, %s FROM %s WHERE %s IN (%s)", junctionPK1, junctionPK2, junctionTable, junctionPK1, inClause)
 	}
 	e.printQuery(junctionQuery, junctionArgs...)
-	junctionRows, err := e.db.Query(junctionQuery, junctionArgs...)
+	junctionRows, err := e.getQueryDB().Query(junctionQuery, junctionArgs...)
 	if err != nil {
 		return fmt.Errorf("failed to batch query junction table: %v", err)
 	}
@@ -1017,7 +1017,7 @@ func (e *Engine) loadMany2ManyAssociationBatch(elements []reflect.Value, pkValue
 	originalModel := e.model
 	e.model = resultSlice.Addr().Interface()
 	e.printQuery(assocQuery, totalArgs...)
-	assocRows, err := e.db.Query(assocQuery, totalArgs...)
+	assocRows, err := e.getQueryDB().Query(assocQuery, totalArgs...)
 	if err != nil {
 		e.model = originalModel
 		return fmt.Errorf("failed to batch query associated data: %v", err)
@@ -1210,7 +1210,7 @@ func (e *Engine) loadReferenceAssociationBatch(elements []reflect.Value, pkValue
 	originalModel := e.model
 	e.model = resultSlice.Addr().Interface()
 	e.printQuery(query, queryArgs...)
-	rows, err := e.db.Query(query, queryArgs...)
+	rows, err := e.getQueryDB().Query(query, queryArgs...)
 	if err != nil {
 		e.model = originalModel
 		return fmt.Errorf("failed to batch query reference association: %v", err)

@@ -33,6 +33,7 @@ func init() {
 			//},
 		}),
 		sqlca.WithAutoMigrate(),
+		sqlca.WithReplicas("127.0.0.1:3306"),
 	}
 	db, err = sqlca.NewEngine("mysql://root:123456@127.0.0.1:3306/test?charset=utf8mb4", opts...)
 	if err != nil {
@@ -225,7 +226,7 @@ func InsertTestData(db *sqlca.Engine) (err error) {
 			user.LrvTree = sqlca.NewLrvRoot()
 		} else {
 			admin := &models.User{}
-			if _, err = db.Model(&admin).Id(1).Query(); err != nil {
+			if _, err = db.Model(&admin).Id(1).UseReplica().Query(); err != nil {
 				return log.Errorf("查询管理员数据失败: %s", err)
 			}
 			log.Infof("管理员：左 %v 右 %v", admin.LeftVal, admin.RightVal)
@@ -337,7 +338,7 @@ func InsertTestData(db *sqlca.Engine) (err error) {
 func VerifyTestData(db *sqlca.Engine) (err error) {
 	// 1. 验证角色数据
 	var roles []*models.Role
-	count, err := db.Model(&roles).Query()
+	count, err := db.Model(&roles).UseReplica().UseReplica().Query()
 	if err != nil {
 		return log.Errorf("查询角色数据失败: %s", err)
 	}
@@ -348,7 +349,7 @@ func VerifyTestData(db *sqlca.Engine) (err error) {
 
 	// 2. 验证用户数据
 	var users []*models.User
-	count, err = db.Model(&users).Query()
+	count, err = db.Model(&users).UseReplica().Query()
 	if err != nil {
 		return log.Errorf("查询用户数据失败: %s", err)
 	}
@@ -359,7 +360,7 @@ func VerifyTestData(db *sqlca.Engine) (err error) {
 
 	// 3. 验证用户资料数据
 	var profiles []*models.UserProfile
-	count, err = db.Model(&profiles).Query()
+	count, err = db.Model(&profiles).UseReplica().Query()
 	if err != nil {
 		return log.Errorf("查询用户资料数据失败: %s", err)
 	}
@@ -370,7 +371,7 @@ func VerifyTestData(db *sqlca.Engine) (err error) {
 
 	// 4. 验证库存数据
 	var inventoryData []*models.InventoryData
-	count, err = db.Model(&inventoryData).Query()
+	count, err = db.Model(&inventoryData).UseReplica().Query()
 	if err != nil {
 		return log.Errorf("查询库存数据失败: %s", err)
 	}
@@ -385,7 +386,7 @@ func VerifyTestData(db *sqlca.Engine) (err error) {
 func TestPreload(db *sqlca.Engine) (err error) {
 	// 测试关联查询
 	var users []*models.User
-	rows, err := db.Model(&users).Preload("Roles", "id > ?", 0).Preload("Profile").Limit(2).Query()
+	rows, err := db.Model(&users).UseReplica().Preload("Roles", "id > ?", 0).Preload("Profile").Limit(2).Query()
 	if err != nil {
 		return log.Errorf("关联查询失败: %s", err)
 	}
@@ -445,7 +446,7 @@ func TestUpdate(db *sqlca.Engine) (err error) {
 
 	// 2. 更新库存信息
 	var inventory *models.InventoryData
-	_, err = db.Model(&inventory).Query()
+	_, err = db.Model(&inventory).UseReplica().Query()
 	if err != nil {
 		return log.Errorf("查询库存失败: %s", err)
 	}
@@ -481,7 +482,7 @@ func TestDelete(db *sqlca.Engine) (err error) {
 
 	// 验证删除结果
 	var userRoles []*models.UserRole
-	count, err := db.Model(&userRoles).Where("user_id = ?", 1).Query()
+	count, err := db.Model(&userRoles).Where("user_id = ?", 1).UseReplica().Query()
 	if err != nil {
 		return log.Errorf("查询用户角色关联失败: %s", err)
 	}
@@ -492,7 +493,7 @@ func TestDelete(db *sqlca.Engine) (err error) {
 
 	// 2. 删除库存数据
 	var inventory *models.InventoryData
-	_, err = db.Model(&inventory).Query()
+	_, err = db.Model(&inventory).UseReplica().Query()
 	if err != nil {
 		return log.Errorf("查询库存失败: %s", err)
 	}
@@ -564,7 +565,7 @@ func TestTransaction(db *sqlca.Engine) (err error) {
 
 	// 验证事务结果
 	var user *models.User
-	_, err = db.Model(&user).Id(9).Preload("Profile").Query()
+	_, err = db.Model(&user).Id(9).Preload("Profile").UseReplica().Query()
 	if err != nil {
 		return log.Errorf("查询事务中创建的用户失败: %s", err)
 	}
@@ -777,7 +778,7 @@ func TestQueryRawSQL(db *sqlca.Engine) (err error) {
 	// 测试原始 SQL 查询
 	var rows []*models.InventoryData
 
-	_, err = db.Model(&rows).QueryRaw("SELECT * FROM inventory_data WHERE is_frozen in (?) AND quantity > ?", []models.FrozenState{0, 1}, 10)
+	_, err = db.Model(&rows).UseReplica().QueryRaw("SELECT * FROM inventory_data WHERE is_frozen in (?) AND quantity > ?", []models.FrozenState{0, 1}, 10)
 	if err != nil {
 		return log.Errorf("数据查询错误：%s", err)
 	}
@@ -789,7 +790,7 @@ func TestQueryByNormalVars(db *sqlca.Engine) (err error) {
 	// 测试普通变量查询
 	var name, serialNo string
 	var inventory *models.InventoryData
-	_, err = db.Model(&inventory).Query()
+	_, err = db.Model(&inventory).UseReplica().Query()
 	if err != nil {
 		return log.Errorf("查询库存失败: %s", err)
 	}
@@ -810,7 +811,7 @@ func TestQueryByNormalVars(db *sqlca.Engine) (err error) {
 func TestQueryWithJsonColumn(db *sqlca.Engine) (err error) {
 	// 测试 JSON 字段查询
 	var inventory *models.InventoryData
-	_, err = db.Model(&inventory).Query()
+	_, err = db.Model(&inventory).UseReplica().Query()
 	if err != nil {
 		return log.Errorf("查询库存失败: %s", err)
 	}
@@ -830,7 +831,7 @@ func TestQueryWithJsonColumn(db *sqlca.Engine) (err error) {
 func TestUpdateByMap(db *sqlca.Engine) (err error) {
 	// 测试通过 Map 更新
 	var inventory *models.InventoryData
-	_, err = db.Model(&inventory).Query()
+	_, err = db.Model(&inventory).UseReplica().Query()
 	if err != nil {
 		return log.Errorf("查询库存失败: %s", err)
 	}
@@ -887,7 +888,7 @@ func TestTransactionWrapper(db *sqlca.Engine) (err error) {
 func TestExecRawSQL(db *sqlca.Engine) (err error) {
 	// 测试执行原始 SQL
 	var inventory *models.InventoryData
-	_, err = db.Model(&inventory).Query()
+	_, err = db.Model(&inventory).UseReplica().Query()
 	if err != nil {
 		return log.Errorf("查询库存失败: %s", err)
 	}
@@ -942,7 +943,7 @@ func TestUpsertPoint(db *sqlca.Engine) (err error) {
 func TestUpdatePointByExpress(db *sqlca.Engine) (err error) {
 	// 测试通过表达式更新地理位置坐标
 	var inventory *models.InventoryData
-	_, err = db.Model(&inventory).Query()
+	_, err = db.Model(&inventory).UseReplica().Query()
 	if err != nil {
 		return log.Errorf("查询库存失败: %s", err)
 	}
@@ -989,7 +990,7 @@ func TestConditionFromSqlcaEngine(db *sqlca.Engine) (err error) {
 	db2 := db.Model(&dos).Select("*").Where(db).Where("id > ?", 0)
 
 	var count int64
-	if count, err = db2.Query(); err != nil {
+	if count, err = db2.UseReplica().Query(); err != nil {
 		return log.Errorf("数据查询错误：%s", err)
 	}
 	log.Infof("1.查询结果数据条数: %d", count)

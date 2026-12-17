@@ -39,6 +39,7 @@ type dialOption struct {
 	DefaultLimit  int32        //limit default (0 means no limit)
 	RedisConfig   *RedisConfig //redis config
 	AutoMigrate   bool         //auto migrate database schema
+	Replicas      []string     //read only replica addresses, eg. "127.0.0.1:3307"
 }
 
 type Option func(*dialOption)
@@ -49,11 +50,12 @@ var defaultDialOption = &dialOption{
 }
 
 func parseDialOption(opts ...Option) *dialOption {
+	dialOpts := *defaultDialOption
 	for _, opt := range opts {
-		opt(defaultDialOption)
+		opt(&dialOpts)
 	}
-	log.Json(defaultDialOption)
-	return defaultDialOption
+	log.Json(&dialOpts)
+	return &dialOpts
 }
 
 func WithDebug() Option {
@@ -101,6 +103,14 @@ func WithRedisConfig(rc *RedisConfig) Option {
 func WithAutoMigrate() Option {
 	return func(opt *dialOption) {
 		opt.AutoMigrate = true
+	}
+}
+
+// WithReplicas adds read only replica connection addresses, host and port only (eg. "127.0.0.1:3307").
+// All other connection settings (user, password, database, parameters...) are inherited from master.
+func WithReplicas(replicaAddrs ...string) Option {
+	return func(opt *dialOption) {
+		opt.Replicas = append(opt.Replicas, replicaAddrs...)
 	}
 }
 

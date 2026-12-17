@@ -71,6 +71,9 @@ type Engine struct {
 	dsn              dsnParameter           // driver name and parameters
 	options          *dialOption            // database options
 	db               *sqlx.DB               // DB instance masters
+	replicas         []*sqlx.DB             // read only replica DB instances
+	replicaSeq       *uint64                // round-robin sequence of replicas
+	useReplica       bool                   // use replica for current query
 	tx               *sqlx.Tx               // sql tx instance
 	adapterType      types2.AdapterType     // what's adapter
 	adapterCache     types2.AdapterType     // what's adapter of cache
@@ -245,7 +248,118 @@ func (e *Engine) open(strUrl string, opts ...Option) (*Engine, error) {
 	e.strDSN = strUrl
 	e.options = dialOptions
 	e.optfns = opts
+	if err = e.openReplicas(dialOptions); err != nil {
+		_ = db.Close()
+		e.closeReplicas()
+		return nil, err
+	}
 	return e, nil
+}
+
+// openReplicas opens all read only replica connections configured by WithReplicas
+func (e *Engine) openReplicas(dialOptions *dialOption) error {
+	if dialOptions == nil || len(dialOptions.Replicas) == 0 {
+		return nil
+	}
+	for _, addr := range dialOptions.Replicas {
+		if strings.TrimSpace(addr) == "" {
+			continue
+		}
+		driverName, dsn, err := e.buildReplicaDSN(addr)
+		if err != nil {
+			return err
+		}
+		db, err := sqlx.Open(driverName, dsn)
+		if err != nil {
+			return fmt.Errorf("open replica [%s] error: %w", addr, err)
+		}
+		if err = db.Ping(); err != nil {
+			_ = db.Close()
+			return fmt.Errorf("ping replica [%s] error: %w", addr, err)
+		}
+		if e.dsn.Max > 0 {
+			db.SetMaxOpenConns(e.dsn.Max)
+		}
+		if e.dsn.Idle > 0 {
+			db.SetMaxIdleConns(e.dsn.Idle)
+		}
+		e.replicas = append(e.replicas, db)
+	}
+	if len(e.replicas) > 0 {
+		e.replicaSeq = new(uint64)
+	}
+	return nil
+}
+
+func (e *Engine) closeReplicas() {
+	for _, db := range e.replicas {
+		if db != nil {
+			_ = db.Close()
+		}
+	}
+	e.replicas = nil
+	e.replicaSeq = nil
+}
+
+// buildReplicaDSN builds replica DSN by replacing host:port in master configuration
+func (e *Engine) buildReplicaDSN(addr string) (driverName, dsn string, err error) {
+	host, err := parseReplicaHost(addr)
+	if err != nil {
+		return "", "", err
+	}
+	ip, port := getHostPort(host)
+	p := e.dsn
+	p.Host, p.Ip, p.Port = host, ip, port
+	switch e.adapterType {
+	case types2.AdapterSqlx_MySQL:
+		p.DSN = buildMysqlDSN(p.User, p.Password, p.Host, p.DB, p.Queries)
+	case types2.AdapterSqlx_Postgres, types2.AdapterSqlx_OpenGauss:
+		p.DSN = buildPostgresDSN(ip, port, p.User, p.Password, p.DB, p.Queries)
+	case types2.AdapterSqlx_Mssql:
+		p.DSN = buildMssqlDSN(ip, port, p.User, p.Password, p.DB, p.Queries)
+	default:
+		return "", "", fmt.Errorf("replica is not supported for adapter [%s]", e.adapterType.String())
+	}
+	if e.options != nil && e.options.SSH != nil {
+		sshCopy := *e.options.SSH
+		sshCopy.tunnel = nil
+		p = *sshCopy.openSSHTunnel(&p)
+	}
+	return p.DriverName, p.DSN, nil
+}
+
+func parseReplicaHost(addr string) (string, error) {
+	addr = strings.TrimSpace(addr)
+	if addr == "" {
+		return "", fmt.Errorf("replica address is empty")
+	}
+	if strings.HasPrefix(addr, "tcp://") {
+		addr = strings.TrimPrefix(addr, "tcp://")
+	} else if strings.Contains(addr, urlSchemeSep) {
+		ui := ParseUrl(addr)
+		if ui == nil || ui.Host == "" {
+			return "", fmt.Errorf("invalid replica address [%s]", addr)
+		}
+		addr = ui.Host
+	}
+	addr = strings.TrimSuffix(addr, "/")
+	idx := strings.LastIndex(addr, ":")
+	if idx <= 0 || idx == len(addr)-1 || strings.Count(addr, ":") != 1 {
+		return "", fmt.Errorf("invalid replica address [%s], expected host:port", addr)
+	}
+	return addr, nil
+}
+
+func buildMysqlDSN(user, password, host, db string, queries map[string]string) string {
+	dsn := fmt.Sprintf("%s:%s@tcp(%s)/%s", user, password, host, db)
+	var kvs []string
+	for k, v := range queries {
+		kvs = append(kvs, fmt.Sprintf("%s=%s", k, v))
+	}
+	if len(kvs) > 0 {
+		dsn += "?" + strings.Join(kvs, "&")
+	}
+	return dsn
 }
 
 func (e *Engine) newSonyflake() *sonyflake.Sonyflake {
@@ -486,6 +600,13 @@ func (e *Engine) NotIn(strColumn string, args ...any) *Engine {
 // GroupBy group by [field1,field2...]
 func (e *Engine) GroupBy(columns ...string) *Engine {
 	e.setGroupBy(columns...)
+	return e
+}
+
+// UseReplica makes the next query operation read from a replica connection (round-robin if multiple replicas).
+// If no replica is configured, the query falls back to master.
+func (e *Engine) UseReplica() *Engine {
+	e.useReplica = true
 	return e
 }
 
@@ -770,7 +891,7 @@ func (e *Engine) QueryMap(query string, args ...any) (rowsAffected int64, err er
 	if e.operType == types2.OperType_Tx {
 		queryer = e.tx
 	} else {
-		queryer = e.getDB()
+		queryer = e.getQueryDB()
 	}
 	if err = e.execBeforeQueryHooks(); err != nil {
 		return 0, err
@@ -829,7 +950,10 @@ func (e *Engine) Force() *Engine {
 
 // Close disconnect all database connections
 func (e *Engine) Close() *Engine {
-	_ = e.db.Close()
+	if e.db != nil {
+		_ = e.db.Close()
+	}
+	e.closeReplicas()
 	return e
 }
 

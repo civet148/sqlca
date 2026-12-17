@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/civet148/log/v2"
@@ -31,6 +32,20 @@ func (e *Engine) setDB(db *sqlx.DB) {
 // get db instance for query
 func (e *Engine) getDB() (db *sqlx.DB) {
 	return e.db
+}
+
+// getQueryDB returns a replica db instance if UseReplica is enabled (round-robin),
+// otherwise returns master db instance
+func (e *Engine) getQueryDB() (db *sqlx.DB) {
+	if e.useReplica && e.operType != types2.OperType_Tx && len(e.replicas) > 0 {
+		var idx uint64
+		if e.replicaSeq != nil {
+			idx = atomic.AddUint64(e.replicaSeq, 1) - 1
+		}
+		idx = idx % uint64(len(e.replicas))
+		return e.replicas[idx]
+	}
+	return e.getDB()
 }
 
 func (e *Engine) setModel(models ...any) *Engine {
@@ -140,6 +155,9 @@ func (e *Engine) clone(models ...any) *Engine {
 		strDSN:          e.strDSN,
 		dsn:             e.dsn,
 		db:              e.db,
+		replicas:        e.replicas,
+		replicaSeq:      e.replicaSeq,
+		useReplica:      e.useReplica,
 		adapterType:     e.adapterType,
 		adapterCache:    e.adapterCache,
 		strPkName:       e.strPkName,
@@ -1482,7 +1500,7 @@ func (e *Engine) getQueryer() sqlx.Queryer {
 	if e.operType == types2.OperType_Tx {
 		queryer = sqlx.Queryer(e.tx)
 	} else {
-		queryer = sqlx.Queryer(e.getDB())
+		queryer = sqlx.Queryer(e.getQueryDB())
 	}
 	return queryer
 }
@@ -1492,7 +1510,7 @@ func (e *Engine) getQueryerCtx() sqlx.QueryerContext {
 	if e.operType == types2.OperType_Tx {
 		queryer = sqlx.QueryerContext(e.tx)
 	} else {
-		queryer = sqlx.QueryerContext(e.getDB())
+		queryer = sqlx.QueryerContext(e.getQueryDB())
 	}
 	return queryer
 }

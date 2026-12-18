@@ -106,8 +106,10 @@ func WithAutoMigrate() Option {
 	}
 }
 
-// WithReplicas adds read only replica connection addresses, host and port only (eg. "127.0.0.1:3307").
-// All other connection settings (user, password, database, parameters...) are inherited from master.
+// WithReplicas adds read only replica connection addresses.
+// Each address can be a full database URL (eg. "mysql://root:123456@127.0.0.1:3306/test?charset=utf8mb4")
+// which is parsed independently and may use a different account/password from master,
+// or host:port only (eg. "127.0.0.1:3307") which inherits connection settings from master.
 func WithReplicas(replicaAddrs ...string) Option {
 	return func(opt *dialOption) {
 		opt.Replicas = append(opt.Replicas, replicaAddrs...)

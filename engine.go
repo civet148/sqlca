@@ -265,11 +265,11 @@ func (e *Engine) openReplicas(dialOptions *dialOption) error {
 		if strings.TrimSpace(addr) == "" {
 			continue
 		}
-		driverName, dsn, err := e.buildReplicaDSN(addr)
+		p, err := e.buildReplicaDSN(addr)
 		if err != nil {
 			return err
 		}
-		db, err := sqlx.Open(driverName, dsn)
+		db, err := sqlx.Open(p.DriverName, p.DSN)
 		if err != nil {
 			return fmt.Errorf("open replica [%s] error: %w", addr, err)
 		}
@@ -277,11 +277,11 @@ func (e *Engine) openReplicas(dialOptions *dialOption) error {
 			_ = db.Close()
 			return fmt.Errorf("ping replica [%s] error: %w", addr, err)
 		}
-		if e.dsn.Max > 0 {
-			db.SetMaxOpenConns(e.dsn.Max)
+		if p.Max > 0 {
+			db.SetMaxOpenConns(p.Max)
 		}
-		if e.dsn.Idle > 0 {
-			db.SetMaxIdleConns(e.dsn.Idle)
+		if p.Idle > 0 {
+			db.SetMaxIdleConns(p.Idle)
 		}
 		e.replicas = append(e.replicas, db)
 	}
@@ -301,31 +301,64 @@ func (e *Engine) closeReplicas() {
 	e.replicaSeq = nil
 }
 
-// buildReplicaDSN builds replica DSN by replacing host:port in master configuration
-func (e *Engine) buildReplicaDSN(addr string) (driverName, dsn string, err error) {
-	host, err := parseReplicaHost(addr)
-	if err != nil {
-		return "", "", err
+// buildReplicaDSN builds replica DSN.
+// If addr is a full database URL (eg. "mysql://user:password@127.0.0.1:3306/db?charset=utf8mb4"),
+// it is parsed independently so replica can use its own account, password, database and parameters.
+// Otherwise addr is treated as host:port only and inherits connection settings from master.
+func (e *Engine) buildReplicaDSN(addr string) (p dsnParameter, err error) {
+	addr = strings.TrimSpace(addr)
+	if addr == "" {
+		return p, fmt.Errorf("replica address is empty")
 	}
-	ip, port := getHostPort(host)
-	p := e.dsn
-	p.Host, p.Ip, p.Port = host, ip, port
-	switch e.adapterType {
-	case types2.AdapterSqlx_MySQL:
-		p.DSN = buildMysqlDSN(p.User, p.Password, p.Host, p.DB, p.Queries)
-	case types2.AdapterSqlx_Postgres, types2.AdapterSqlx_OpenGauss:
-		p.DSN = buildPostgresDSN(ip, port, p.User, p.Password, p.DB, p.Queries)
-	case types2.AdapterSqlx_Mssql:
-		p.DSN = buildMssqlDSN(ip, port, p.User, p.Password, p.DB, p.Queries)
-	default:
-		return "", "", fmt.Errorf("replica is not supported for adapter [%s]", e.adapterType.String())
+	if idx := strings.Index(addr, urlSchemeSep); idx > 0 {
+		strScheme := addr[:idx]
+		adapter := types2.GetAdapterType(strScheme)
+		if adapter == 0 {
+			return p, fmt.Errorf("unknown replica adapter [%s]", strScheme)
+		}
+		if adapter != e.adapterType {
+			return p, fmt.Errorf("replica adapter [%s] does not match master adapter [%s]", adapter.String(), e.adapterType.String())
+		}
+		if adapter == types2.AdapterSqlx_Sqlite {
+			return p, fmt.Errorf("replica is not supported for adapter [%s]", adapter.String())
+		}
+		// parse full URL with a temporary engine to avoid overwriting master database name
+		tmp := &Engine{}
+		p = tmp.getDriverNameAndDSN(adapter, addr)
+		if p.DriverName == "" || p.DSN == "" {
+			return dsnParameter{}, fmt.Errorf("invalid replica address [%s]", addr)
+		}
+		if p.Max == 0 {
+			p.Max = e.dsn.Max
+		}
+		if p.Idle == 0 {
+			p.Idle = e.dsn.Idle
+		}
+	} else {
+		host, err := parseReplicaHost(addr)
+		if err != nil {
+			return p, err
+		}
+		ip, port := getHostPort(host)
+		p = e.dsn
+		p.Host, p.Ip, p.Port = host, ip, port
+		switch e.adapterType {
+		case types2.AdapterSqlx_MySQL:
+			p.DSN = buildMysqlDSN(p.User, p.Password, p.Host, p.DB, p.Queries)
+		case types2.AdapterSqlx_Postgres, types2.AdapterSqlx_OpenGauss:
+			p.DSN = buildPostgresDSN(ip, port, p.User, p.Password, p.DB, p.Queries)
+		case types2.AdapterSqlx_Mssql:
+			p.DSN = buildMssqlDSN(ip, port, p.User, p.Password, p.DB, p.Queries)
+		default:
+			return p, fmt.Errorf("replica is not supported for adapter [%s]", e.adapterType.String())
+		}
 	}
 	if e.options != nil && e.options.SSH != nil {
 		sshCopy := *e.options.SSH
 		sshCopy.tunnel = nil
 		p = *sshCopy.openSSHTunnel(&p)
 	}
-	return p.DriverName, p.DSN, nil
+	return p, nil
 }
 
 func parseReplicaHost(addr string) (string, error) {
@@ -335,12 +368,6 @@ func parseReplicaHost(addr string) (string, error) {
 	}
 	if strings.HasPrefix(addr, "tcp://") {
 		addr = strings.TrimPrefix(addr, "tcp://")
-	} else if strings.Contains(addr, urlSchemeSep) {
-		ui := ParseUrl(addr)
-		if ui == nil || ui.Host == "" {
-			return "", fmt.Errorf("invalid replica address [%s]", addr)
-		}
-		addr = ui.Host
 	}
 	addr = strings.TrimSuffix(addr, "/")
 	idx := strings.LastIndex(addr, ":")

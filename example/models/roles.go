@@ -12,8 +12,8 @@ const (
 )
 
 type Role struct {
-	Id        uint64 `json:"id" db:"id" gorm:"column:id;primaryKey;autoIncrement;"`
-	Name      string `json:"name" db:"name" gorm:"column:name;type:varchar(64);uniqueIndex:idx_roles_name,priority:1;null;" sqlca:"nullable"`
+	Id        uint64 `json:"id" gorm:"column:id;type:bigint unsigned;primaryKey;autoIncrement;not null;" db:"id"`
+	Name      string `json:"name" gorm:"column:name;type:varchar(64);uniqueIndex:idx_roles_name,priority:1;null;" sqlca:"nullable" db:"name"`
 	BaseModel `json:"base_model" gorm:"embedded"`
 }
 

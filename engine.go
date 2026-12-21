@@ -1545,8 +1545,15 @@ func (e *Engine) GetRedisClient() *redigo.Client {
 	return e.redisClient
 }
 
-// 调整左右值树(在新建节点前操作，leftVal和rightVal为新创建的节点的左右值)
-func (e *Engine) ShiftLRV(strTableName string, options ...ShiftOption) (err error) {
+// 调整左右值树(在新建节点前操作，newLeft为新创建的节点的左值，即父节点的右值)
+// 该操作必须在插入节点的同一事务中执行，并先锁定父节点，避免并发插入产生重复左右值。
+func (e *Engine) ShiftLRV(strTableName string, newLeft int, options ...ShiftOption) (err error) {
+	if strTableName == "" {
+		return errors.New("table name is empty")
+	}
+	if newLeft <= 0 {
+		return fmt.Errorf("invalid new node left value [%d]", newLeft)
+	}
 	db := e.clone()
 	var opts = &lrvOptions{
 		LeftColumn:  "left_val",
@@ -1556,28 +1563,21 @@ func (e *Engine) ShiftLRV(strTableName string, options ...ShiftOption) (err erro
 		op(opts)
 	}
 	/*
-		UPDATE users
-		SET
-		    left_val = CASE
-		        WHEN left_val > 2 THEN left_val + 2
-		        ELSE left_val
-		    END,
-		    right_val = CASE
-		        WHEN left_val = 1 THEN right_val + 2   -- root 扩展右值
-		        WHEN right_val > 2 THEN right_val + 2  -- 其他受影响的节点
-		        ELSE right_val
-		    END
-		WHERE left_val > 2 OR left_val = 1;
+		新节点插入到父节点区间的末尾，left = newLeft, right = newLeft + 1：
+		1. 所有 left_val >= newLeft 的节点左值 + 2
+		2. 所有 right_val >= newLeft 的节点右值 + 2
+		3. 新节点写入 newLeft, newLeft + 1
 	*/
 	strQuery := fmt.Sprintf(`UPDATE %s SET
-		    %s = CASE WHEN %s > 2 THEN %s + 2 ELSE %s END,
-		    %s = CASE WHEN %s = 1 THEN %s + 2 WHEN %s > 2 THEN %s + 2 ELSE %s END
-		WHERE %s > 2 OR %s = 1;`,
-		strTableName, opts.LeftColumn, opts.LeftColumn, opts.LeftColumn, opts.LeftColumn,
-		opts.RightColumn, opts.LeftColumn, opts.RightColumn, opts.RightColumn, opts.RightColumn, opts.RightColumn,
-		opts.LeftColumn, opts.LeftColumn)
+		    %s = CASE WHEN %s >= ? THEN %s + 2 ELSE %s END,
+		    %s = CASE WHEN %s >= ? THEN %s + 2 ELSE %s END
+		WHERE %s >= ? OR %s >= ?;`,
+		strTableName,
+		opts.LeftColumn, opts.LeftColumn, opts.LeftColumn, opts.LeftColumn,
+		opts.RightColumn, opts.RightColumn, opts.RightColumn, opts.RightColumn,
+		opts.LeftColumn, opts.RightColumn)
 
-	_, _, err = db.ExecRaw(strQuery)
+	_, _, err = db.ExecRaw(strQuery, newLeft, newLeft, newLeft, newLeft)
 	if err != nil {
 		return err
 	}

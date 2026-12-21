@@ -1256,6 +1256,12 @@ func (e *Engine) makeSqlxQuery(rawSQL bool) (strSqlx string, args []any) {
 			types2.DATABASE_KEY_NAME_SELECT, e.getDistinct(), e.getRawColumns(), types2.DATABASE_KEY_NAME_FROM, e.getTableName(), e.getJoins(),
 			strWhere, e.getGroupBy(), e.getHaving(), e.getOrderBy(), e.getLimit(), e.getOffset())
 	}
+	if e.strForUpdate != "" {
+		strSqlx += " " + e.strForUpdate
+	}
+	if e.strLockShareMode != "" {
+		strSqlx += " " + e.strLockShareMode
+	}
 	return
 }
 

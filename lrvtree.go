@@ -20,18 +20,21 @@ func NewLrvRoot() LrvTree {
 
 // 创建左右值树子节点
 func (lr *LrvTree) NewChild(parentId int64) LrvTree {
-	nlr := &LrvTree{}
 	if parentId == 0 { // 写入节点为根节点
-		lr.LeftVal, lr.RightVal, lr.Depth = 1, 2, 0
-		return *lr
+		return NewLrvRoot()
 	}
 
 	// 根据父节点的左右值确定当前节点的左右值
-	nlr.LeftVal = lr.GetRightVal()
+	nlr := &LrvTree{
+		LeftVal:  lr.GetRightVal(),
+		Depth:    lr.GetDepth() + 1,
+		ParentId: parentId,
+	}
 	nlr.RightVal = nlr.GetLeftVal() + 1
-	nlr.Depth = lr.GetDepth() + 1
-	nlr.ParentId = parentId
-	nlr.RootPath = append(lr.GetRootPath(), parentId)
+	// 复制父节点路径后再追加，避免与父节点共享底层数组
+	rootPath := make(KindBaseSlice[int64], 0, len(lr.GetRootPath())+1)
+	rootPath = append(rootPath, lr.GetRootPath()...)
+	nlr.RootPath = append(rootPath, parentId)
 	return *nlr
 }
 

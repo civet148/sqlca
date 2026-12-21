@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -56,6 +57,9 @@ func init() {
 func main() {
 	// 测试普通变量查询
 	requireNoError(TestQueryByNormalVars(db))
+
+	// 测试左右值树(users表)
+	requireNoError(TestLrvTreeUsers(db))
 
 	// 测试关联查询
 	requireNoError(TestPreload(db))
@@ -159,6 +163,7 @@ func CleanAllData(db *sqlca.Engine) (err error) {
 		}
 	}
 	log.Infof("所有表数据清理完成")
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -222,22 +227,14 @@ func InsertTestData(db *sqlca.Engine) (err error) {
 	}
 
 	for _, user := range users {
-		if user.Id == 1 {
-			user.LrvTree = sqlca.NewLrvRoot()
-		} else {
-			admin := &models.User{}
-			if _, err = db.Model(&admin).Id(1).UseReplica().Query(); err != nil {
-				return log.Errorf("查询管理员数据失败: %s", err)
+		err = db.TxFunc(func(tx *sqlca.Engine) error {
+			if _, _, err := tx.Model(user).Insert(); err != nil {
+				return log.Errorf("插入用户数据失败: %s", err)
 			}
-			log.Infof("管理员：左 %v 右 %v", admin.LeftVal, admin.RightVal)
-			user.LrvTree = admin.NewChild(1)
-			if err = db.ShiftLRV(user.TableName()); err != nil {
-				return log.Errorf("平衡左右值树失败: %s", err)
-			}
-		}
-		_, _, err = db.Model(user).Debug().Insert()
+			return nil
+		})
 		if err != nil {
-			return log.Errorf("插入用户数据失败: %s", err)
+			return err
 		}
 	}
 
@@ -332,6 +329,7 @@ func InsertTestData(db *sqlca.Engine) (err error) {
 	}
 
 	log.Infof("测试数据插入完成")
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -379,7 +377,202 @@ func VerifyTestData(db *sqlca.Engine) (err error) {
 		return log.Errorf("库存数据数量不正确，期望 1，实际 %d", count)
 	}
 	log.Infof("库存数据验证通过，共 %d 条", count)
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
+	return nil
+}
 
+func TestLrvTreeUsers(db *sqlca.Engine) (err error) {
+	// 独立的左右值树测试：在事务中往 users 表插入 14 个用户节点，
+	// 校验左右值、深度、父 ID、路径和嵌套区间关系，最后回滚不污染现有数据。
+	db.TxFunc(func(tx *sqlca.Engine) error {
+
+		// 查询现有用户，计算新树起始左值，避免与已有树的区间冲突
+		var existingUsers []*models.User
+		if _, err = tx.Model(&existingUsers).Query(); err != nil {
+			return log.Errorf("查询现有用户失败: %s", err)
+		}
+		var maxRight int64
+		for _, user := range existingUsers {
+			if user.RightVal > maxRight {
+				maxRight = user.RightVal
+			}
+		}
+		baseLeft := maxRight + 1
+
+		// 最终树结构（14 个用户）：
+		// root
+		// ├── A
+		// │   ├── A1
+		// │   │   ├── A1a
+		// │   │   └── A1b
+		// │   └── A2
+		// ├── B
+		// │   ├── B1
+		// │   ├── B2
+		// │   │   └── B2a
+		// │   └── B3
+		// ├── C
+		// │   └── C1
+		// └── D
+		type lrvNodeSpec struct {
+			key      string
+			userName string
+			parent   string
+			left     int64
+			right    int64
+			depth    int64
+		}
+		// specs 顺序即插入顺序，覆盖多层嵌套、根节点第3/4个子节点、
+		// 以及给已有后续兄弟节点的非根节点添加子节点等场景。
+		specs := []lrvNodeSpec{
+			{key: "root", userName: "lrv_tree_root", left: 1, right: 28, depth: 0},
+			{key: "A", userName: "lrv_tree_a", parent: "root", left: 2, right: 11, depth: 1},
+			{key: "A1", userName: "lrv_tree_a1", parent: "A", left: 3, right: 8, depth: 2},
+			{key: "A1a", userName: "lrv_tree_a1a", parent: "A1", left: 4, right: 5, depth: 3},
+			{key: "A1b", userName: "lrv_tree_a1b", parent: "A1", left: 6, right: 7, depth: 3},
+			{key: "A2", userName: "lrv_tree_a2", parent: "A", left: 9, right: 10, depth: 2},
+			{key: "B", userName: "lrv_tree_b", parent: "root", left: 12, right: 21, depth: 1},
+			{key: "B1", userName: "lrv_tree_b1", parent: "B", left: 13, right: 14, depth: 2},
+			{key: "B2", userName: "lrv_tree_b2", parent: "B", left: 15, right: 18, depth: 2},
+			{key: "B2a", userName: "lrv_tree_b2a", parent: "B2", left: 16, right: 17, depth: 3},
+			{key: "C", userName: "lrv_tree_c", parent: "root", left: 22, right: 25, depth: 1},
+			{key: "C1", userName: "lrv_tree_c1", parent: "C", left: 23, right: 24, depth: 2},
+			{key: "D", userName: "lrv_tree_d", parent: "root", left: 26, right: 27, depth: 1},
+			{key: "B3", userName: "lrv_tree_b3", parent: "B", left: 19, right: 20, depth: 2},
+		}
+		if len(specs) < 10 {
+			return log.Errorf("左右值树测试用户数量不足10个: %d", len(specs))
+		}
+
+		ids := make(map[string]uint64, len(specs))
+		paths := make(map[string][]int64, len(specs))
+
+		// 插入根节点
+		rootUser := &models.User{
+			Id: tx.NewID().Uint64(),
+			BaseModel: models.BaseModel{
+				CreatedAt: time.Now(),
+				UpdatedAt: time.Now(),
+			},
+			UserName: specs[0].userName,
+			Email:    specs[0].userName + "@test.com",
+		}
+		rootTree := sqlca.NewLrvRoot()
+		rootTree.LeftVal = int(baseLeft)
+		rootTree.RightVal = int(baseLeft + 1)
+		rootUser.LrvTree = rootTree
+		if _, _, err = tx.Model(rootUser).Insert(); err != nil {
+			return log.Errorf("插入左右值树根用户失败: %s", err)
+		}
+		ids[specs[0].key] = rootUser.Id
+		paths[specs[0].key] = nil
+
+		// 依次插入子节点
+		for _, spec := range specs[1:] {
+			parentId, ok := ids[spec.parent]
+			if !ok {
+				return log.Errorf("左右值树测试数据父节点不存在: %s", spec.parent)
+			}
+			parent := &models.User{}
+			if _, err = tx.Model(&parent).Id(parentId).ForUpdate().Query(); err != nil {
+				return log.Errorf("查询父节点 [%s] 失败: %s", spec.parent, err)
+			}
+			childTree := parent.LrvTree.NewChild(int64(parentId))
+			if err = tx.ShiftLRV("users", childTree.LeftVal); err != nil {
+				return log.Errorf("调整左右值树失败 [%s]: %s", spec.key, err)
+			}
+			user := &models.User{
+				Id: tx.NewID().Uint64(),
+				BaseModel: models.BaseModel{
+					CreatedAt: time.Now(),
+					UpdatedAt: time.Now(),
+				},
+				UserName: spec.userName,
+				Email:    spec.userName + "@test.com",
+				LrvTree:  childTree,
+			}
+			if _, _, err = tx.Model(user).Insert(); err != nil {
+				return log.Errorf("插入左右值树节点 [%s] 失败: %s", spec.key, err)
+			}
+			ids[spec.key] = user.Id
+			paths[spec.key] = append(append([]int64{}, paths[spec.parent]...), int64(parentId))
+		}
+
+		// 查询所有用户并按用户名前缀过滤出本次测试创建的节点
+		var allUsers []*models.User
+		if _, err = tx.Model(&allUsers).Query(); err != nil {
+			return log.Errorf("查询左右值树测试用户失败: %s", err)
+		}
+		testUsers := make(map[uint64]*models.User, len(specs))
+		for _, user := range allUsers {
+			if strings.HasPrefix(user.UserName, "lrv_tree_") {
+				testUsers[user.Id] = user
+			}
+		}
+		if len(testUsers) != len(specs) {
+			return log.Errorf("左右值树测试用户数量不正确，期望 %d，实际 %d", len(specs), len(testUsers))
+		}
+
+		// 校验每个节点的左右值、深度、父 ID 和路径
+		usedValues := make(map[int64]uint64, len(specs)*2)
+		for _, spec := range specs {
+			id := ids[spec.key]
+			user, ok := testUsers[id]
+			if !ok {
+				return log.Errorf("左右值树测试节点 [%s] 未找到", spec.key)
+			}
+			wantLeft := baseLeft + spec.left - 1
+			wantRight := baseLeft + spec.right - 1
+			gotLeft := int64(user.LrvTree.GetLeftVal())
+			gotRight := int64(user.LrvTree.GetRightVal())
+			gotDepth := int64(user.LrvTree.GetDepth())
+			gotParentId := user.LrvTree.GetParentId()
+			if gotLeft != wantLeft || gotRight != wantRight {
+				return log.Errorf("节点 [%s] 左右值不正确，期望 [%d,%d]，实际 [%d,%d]",
+					spec.key, wantLeft, wantRight, gotLeft, gotRight)
+			}
+			if gotLeft >= gotRight {
+				return log.Errorf("节点 [%s] 区间非法: [%d,%d]", spec.key, gotLeft, gotRight)
+			}
+			if gotDepth != spec.depth {
+				return log.Errorf("节点 [%s] 深度不正确，期望 %d，实际 %d", spec.key, spec.depth, gotDepth)
+			}
+			var wantParentId int64
+			if spec.parent != "" {
+				wantParentId = int64(ids[spec.parent])
+			}
+			if gotParentId != wantParentId {
+				return log.Errorf("节点 [%s] 父ID不正确，期望 %d，实际 %d", spec.key, wantParentId, gotParentId)
+			}
+			if !reflect.DeepEqual([]int64(user.LrvTree.GetRootPath()), paths[spec.key]) {
+				return log.Errorf("节点 [%s] 路径不正确，期望 %v，实际 %v", spec.key, paths[spec.key], user.LrvTree.GetRootPath())
+			}
+			for _, value := range []int64{gotLeft, gotRight} {
+				if ownerId, exists := usedValues[value]; exists {
+					return log.Errorf("左右值重复 [%d]，节点 [%d] 和节点 [%d]", value, ownerId, id)
+				}
+				usedValues[value] = id
+			}
+			// 校验非根节点必须被父节点区间包含
+			if spec.parent != "" {
+				parentId := ids[spec.parent]
+				parent, ok := testUsers[parentId]
+				if !ok {
+					return log.Errorf("节点 [%s] 的父节点 [%s] 未找到", spec.key, spec.parent)
+				}
+				parentLeft := int64(parent.LrvTree.GetLeftVal())
+				parentRight := int64(parent.LrvTree.GetRightVal())
+				if !(parentLeft < gotLeft && gotRight < parentRight) {
+					return log.Errorf("节点 [%s] 区间 [%d,%d] 未被父节点 [%s] 区间 [%d,%d] 包含",
+						spec.key, gotLeft, gotRight, spec.parent, parentLeft, parentRight)
+				}
+			}
+		}
+
+		log.Infof("左右值树测试通过，共验证 %d 个 users 用户节点", len(specs))
+		fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
+		return nil
+	})
 	return nil
 }
 
@@ -415,6 +608,7 @@ func TestPreload(db *sqlca.Engine) (err error) {
 	}
 	log.Json("user2", user2)
 	log.Infof("关联查询测试通过，共 %d 条记录", rows)
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -470,6 +664,7 @@ func TestUpdate(db *sqlca.Engine) (err error) {
 	}
 
 	log.Infof("更新功能测试通过")
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -516,6 +711,7 @@ func TestDelete(db *sqlca.Engine) (err error) {
 	}
 
 	log.Infof("删除功能测试通过")
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -579,6 +775,7 @@ func TestTransaction(db *sqlca.Engine) (err error) {
 	}
 
 	log.Infof("事务处理测试通过")
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -619,6 +816,7 @@ func TestInsertBatch(db *sqlca.Engine) (err error) {
 		return log.Errorf("批量数据插入错误: %s", err)
 	}
 	log.Infof("批量数据插入数量：%v", rowsAffected)
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -634,6 +832,7 @@ func TestQueryLimit(db *sqlca.Engine) (err error) {
 		return log.Errorf("数据查询错误：%s", err)
 	}
 	log.Infof("1.查询结果数据条数: %d", count)
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -645,6 +844,7 @@ func TestQueryErrNotFound(db *sqlca.Engine) (err error) {
 		return log.Errorf("应该返回错误，但没有返回")
 	}
 	log.Infof("查询无结果测试通过: %s", err)
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return err
 }
 
@@ -662,6 +862,7 @@ func TestQueryByPage(db *sqlca.Engine) (err error) {
 	for _, d := range dos {
 		log.Infof("库存记录 ID: %d, Name: %s, Serial No: %s, Quantity: %f", d.Id, d.Name, d.SerialNo, d.Quantity)
 	}
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -678,6 +879,7 @@ func TestQueryByCondition(db *sqlca.Engine) (err error) {
 		return log.Errorf("数据查询错误：%s", err)
 	}
 	log.Infof("查询结果数据条数: %d", count)
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -693,6 +895,7 @@ func TestQueryByGroup(db *sqlca.Engine) (err error) {
 		return log.Errorf("数据查询错误：%s", err)
 	}
 	log.Infof("查询返回数据条数: %d 总数：%d", count, total)
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -712,6 +915,7 @@ func TestQueryCountRows(db *sqlca.Engine) (err error) {
 		return log.Errorf(err.Error())
 	}
 	log.Infof("group by 统计总行数：%d", count)
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -731,6 +935,7 @@ func TestQueryJoins(db *sqlca.Engine) (err error) {
 		return log.Errorf("数据查询错误：%s", err)
 	}
 	log.Infof("查询结果数据条数: %d", count)
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -771,6 +976,7 @@ func TestQueryOr(db *sqlca.Engine) (err error) {
 		return log.Errorf("数据查询错误：%s", err)
 	}
 	log.Infof("组合条件查询结果数据条数: %d", count)
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -783,6 +989,7 @@ func TestQueryRawSQL(db *sqlca.Engine) (err error) {
 		return log.Errorf("数据查询错误：%s", err)
 	}
 	log.Infof("原始 SQL 查询成功，返回 %d 条记录", len(rows))
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -796,7 +1003,6 @@ func TestQueryByNormalVars(db *sqlca.Engine) (err error) {
 	}
 
 	_, err = db.Model(&name, &serialNo).
-		Debug().
 		Table("inventory_data").
 		Select("name, serial_no").
 		Id(inventory.Id).
@@ -805,6 +1011,7 @@ func TestQueryByNormalVars(db *sqlca.Engine) (err error) {
 		return log.Errorf("数据查询错误：%s", err)
 	}
 	log.Infof("数据ID: %v name=%s serial_no=%s", inventory.Id, name, serialNo)
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -825,6 +1032,7 @@ func TestQueryWithJsonColumn(db *sqlca.Engine) (err error) {
 		return log.Errorf("数据查询错误：%s", err)
 	}
 	log.Json(do)
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -847,6 +1055,7 @@ func TestUpdateByMap(db *sqlca.Engine) (err error) {
 		return log.Errorf("更新错误：%s", err)
 	}
 	log.Infof("通过 Map 更新成功")
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -882,6 +1091,7 @@ func TestTransactionWrapper(db *sqlca.Engine) (err error) {
 		return log.Errorf("事务失败：%s", err)
 	}
 	log.Infof("事务封装测试通过")
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -904,6 +1114,7 @@ func TestExecRawSQL(db *sqlca.Engine) (err error) {
 		return log.Errorf("数据查询错误：%s", err)
 	}
 	log.Infof("受影响的行数：%d 最后插入的ID：%d", affectedRows, lastInsertId)
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -937,6 +1148,7 @@ func TestUpsertPoint(db *sqlca.Engine) (err error) {
 		return log.Errorf(err.Error())
 	}
 	log.Infof("地理位置坐标操作测试通过")
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -956,6 +1168,7 @@ func TestUpdatePointByExpress(db *sqlca.Engine) (err error) {
 		return log.Errorf(err.Error())
 	}
 	log.Infof("通过表达式更新地理位置坐标，受影响的行数：%d", rows)
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -976,6 +1189,7 @@ func TestDistributionLock(db *sqlca.Engine) (err error) {
 		return log.Errorf(err.Error())
 	}
 	log.Infof("分布式锁测试通过，受影响的行数：%d", rows)
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -994,6 +1208,7 @@ func TestConditionFromSqlcaEngine(db *sqlca.Engine) (err error) {
 		return log.Errorf("数据查询错误：%s", err)
 	}
 	log.Infof("1.查询结果数据条数: %d", count)
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }
 
@@ -1052,5 +1267,6 @@ func TestSaveModels(db *sqlca.Engine) (err error) {
 		return log.Errorf("Save方法数据保存错误：%s", err)
 	}
 	log.Infof("批量不同对象类型数据保存成功")
+	fmt.Println("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n")
 	return nil
 }

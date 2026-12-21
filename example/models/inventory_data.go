@@ -65,8 +65,6 @@ func (do InventoryData) GetCreateName() string { return do.CreateName }
 
 func (do InventoryData) GetUpdateId() uint64 { return do.UpdateId }
 
-func (do InventoryData) GetUpdateName() string { return do.UpdateName }
-
 func (do *InventoryData) SetId(v uint64) { do.Id = v }
 
 func (do *InventoryData) SetIsFrozen(v FrozenState) { do.IsFrozen = v }
@@ -98,3 +96,5 @@ func (do *InventoryData) SetCreatedAt(v time.Time) { do.CreatedAt = v }
 func (do *InventoryData) SetUpdatedAt(v time.Time) { do.UpdatedAt = v }
 
 func (do *InventoryData) SetUpdateName(v string) { do.UpdateName = v }
+
+func (do InventoryData) GetUpdateName() string { return do.UpdateName }

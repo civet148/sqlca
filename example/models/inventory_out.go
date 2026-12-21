@@ -71,8 +71,6 @@ func (do InventoryOut) GetCreateName() string { return do.CreateName }
 
 func (do InventoryOut) GetUpdateId() uint64 { return do.UpdateId }
 
-func (do InventoryOut) GetUpdateName() string { return do.UpdateName }
-
 func (do *InventoryOut) SetId(v uint64) { do.Id = v }
 
 func (do *InventoryOut) SetIsDeleted(v int8) { do.IsDeleted = v }
@@ -108,3 +106,5 @@ func (do *InventoryOut) SetCreatedAt(v time.Time) { do.CreatedAt = v }
 func (do *InventoryOut) SetUpdatedAt(v time.Time) { do.UpdatedAt = v }
 
 func (do *InventoryOut) SetUpdateName(v string) { do.UpdateName = v }
+
+func (do InventoryOut) GetUpdateName() string { return do.UpdateName }

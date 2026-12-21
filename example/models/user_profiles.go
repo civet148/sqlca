@@ -31,8 +31,6 @@ func (do UserProfile) GetUserId() uint64 { return do.UserId }
 
 func (do UserProfile) GetAvatar() string { return do.Avatar }
 
-func (do UserProfile) GetAddress() string { return do.Address }
-
 func (do *UserProfile) SetId(v uint64) { do.Id = v }
 
 func (do *UserProfile) SetUserId(v uint64) { do.UserId = v }
@@ -48,3 +46,5 @@ func (do *UserProfile) SetCreatedAt(v time.Time) { do.CreatedAt = v }
 func (do *UserProfile) SetUpdatedAt(v time.Time) { do.UpdatedAt = v }
 
 func (do *UserProfile) SetAddress(v string) { do.Address = v }
+
+func (do UserProfile) GetAddress() string { return do.Address }

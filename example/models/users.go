@@ -66,8 +66,6 @@ func (do User) GetDepth() int64 { return do.Depth }
 
 func (do User) GetParentId() int64 { return do.ParentId }
 
-func (do User) GetRootPath() any { return do.RootPath }
-
 func (do *User) SetId(v uint64) { do.Id = v }
 
 func (do *User) SetUserName(v string) { do.UserName = v }
@@ -92,3 +90,5 @@ func (do *User) AfterQueryData(db *sqlca.Engine, ok bool) error {
 }
 
 func (do *User) SetRootPath(v any) { do.RootPath = v }
+
+func (do User) GetRootPath() any { return do.RootPath }
